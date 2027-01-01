@@ -69,6 +69,7 @@ header .seg{width:106px}
 #frame{position:absolute;box-shadow:0 8px 28px rgba(0,0,0,.28)}
 #preview{display:block;width:100%;height:100%}
 .cell,.cell.file{position:absolute;touch-action:none;display:grid;place-items:center;color:#4A525B;font-size:15px}
+.cell.file input{inset:auto;left:50%;top:50%;width:48px;height:48px;transform:translate(-50%,-50%)}
 .cell svg{display:block;margin:0 auto 4px}
 .bar{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;touch-action:none;display:grid;place-items:center;cursor:ns-resize}
 .bar::before{content:"";width:46px;height:14px;border-radius:7px;background:var(--hit);border:3px solid var(--bg);box-shadow:0 1px 5px rgba(0,0,0,.35)}
@@ -597,11 +598,11 @@ function connectPicker(input, use) {
     taken = '';
     stop();
     mark(true);
-    say('写真の受け取りを待っています', 0);
+    say('');
     watch = setInterval(take, 500);
   });
   input.addEventListener('change', () => { if (!watch) taken = ''; take(); });
-  input.addEventListener('cancel', () => { stop(); mark(false); say(''); });
+  input.addEventListener('cancel', () => { stop(); mark(false); });
 }
 // 選んでいる間にページが読み直されると、写真は届かない。黙って空に戻らないよう知らせる
 function reportReload() {
@@ -611,6 +612,7 @@ function reportReload() {
   } catch {}
   mark(false);
 }
+addEventListener('pointerdown', () => mark(false), true); // 選ばずに戻ってきたら、選択中の印を消す
 connectPicker($('many'), replaceAll);
 connectPicker($('swapfile'), files => replaceOne(files[0], selected));
 
@@ -657,6 +659,12 @@ function makeEmptyCell(i) { // 空の枠。1枚もないときは、まとめて
   Object.assign(input, { type:'file', accept:'image/*' });
   input.setAttribute('aria-label', `${i + 1}枚目の写真を追加`);
   connectPicker(input, files => hasPhotos() ? replaceOne(files[0], i) : replaceAll(files));
+  // iPhoneのメニューは選択欄の大きさから変形して出る。枠いっぱいだと大きな四角が一瞬見えるので、小さくして指の下へ動かす
+  label.addEventListener('pointerdown', e => {
+    const box = label.getBoundingClientRect();
+    input.style.left = e.clientX - box.left + 'px';
+    input.style.top = e.clientY - box.top + 'px';
+  });
   label.append(input);
   return label;
 }
