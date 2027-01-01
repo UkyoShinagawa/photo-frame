@@ -73,6 +73,7 @@ header .seg{width:118px}
 .bar.x::before{width:14px;height:46px}
 .bar.go::before{background:var(--ink)}
 #msg{pointer-events:none;position:absolute;left:50%;top:14px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 28px);padding:10px 16px;border-radius:14px;background:var(--bg);font-size:14px;text-align:center}
+#msg button{pointer-events:auto;height:44px;margin:-10px -12px -10px 8px;padding:0 12px;color:var(--hit);font-size:14px}
 
 /* ---- パネル：選んだ写真 ---- */
 .acts{display:flex;gap:8px}
@@ -113,8 +114,21 @@ header .seg{width:118px}
 .color.on span:first-child{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--hit)}
 .custom input{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;border:0;cursor:pointer}
 
+/* ---- パネル：色の調整（指で使う端末） ---- */
+#p-tone{display:grid;grid-template-columns:auto minmax(0,1fr) 64px;grid-template-rows:repeat(3,44px);align-content:center;align-items:center;column-gap:12px;font-size:14px;font-weight:700}
+#tone-done{grid-area:1/3/4/4;align-self:stretch;margin:8px 0;border-radius:14px;background:var(--panel);font-size:14px;display:grid;grid-template-rows:1fr auto;gap:8px;padding:8px}
+#tone-now{border-radius:8px;border:1px solid #7A828C}
+input.tone::-webkit-slider-runnable-track{height:14px;border-radius:7px;background:var(--t)}
+input.tone::-webkit-slider-thumb{width:30px;height:30px;margin-top:-8px;border:4px solid #fff;background:var(--dot);box-shadow:0 1px 5px rgba(0,0,0,.5)}
+input.tone::-moz-range-track{height:14px;border-radius:7px;background:var(--t)}
+input.tone::-moz-range-progress{background:none}
+input.tone::-moz-range-thumb{width:22px;height:22px;border:4px solid #fff;background:var(--dot)}
+
 /* ---- 下のタブ、完成画面 ---- */
-nav{margin:0 14px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+nav{display:flex;align-items:center;gap:8px;margin:0 14px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+nav .seg{flex:1}
+#clear{flex:none;width:44px;height:50px;display:grid;place-items:center}
+#clear:disabled{opacity:.35;cursor:default}
 #done{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px;text-align:center}
 #done p{margin:0;max-width:30em}
 #done img{flex:1;min-height:0;max-width:100%;object-fit:contain;-webkit-user-select:auto;user-select:auto;-webkit-touch-callout:default}
@@ -159,7 +173,14 @@ nav{margin:0 14px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
   </section>
   <section class="panel" id="p-color" aria-label="縁の色" hidden><div class="row" id="colors"></div></section>
 
-  <nav><div class="seg"><button data-t="ratio">比率</button><button data-t="layout">分割</button><button data-t="frame">縁と角</button><button data-t="color">縁の色</button></div></nav>
+  <section class="panel" id="p-tone" aria-label="縁の色の調整" hidden>
+    <label for="tone-h" style="grid-area:1/1">色合い</label><input class="tone" type="range" id="tone-h" min="0" max="360" style="grid-area:1/2">
+    <label for="tone-s" style="grid-area:2/1">鮮やかさ</label><input class="tone" type="range" id="tone-s" min="0" max="100" style="grid-area:2/2">
+    <label for="tone-v" style="grid-area:3/1">明るさ</label><input class="tone" type="range" id="tone-v" min="0" max="100" style="grid-area:3/2">
+    <button id="tone-done"><span id="tone-now"></span>完了</button>
+  </section>
+
+  <nav><button id="clear" aria-label="はじめからにする"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h16M9.5 6.5V4h5v2.5M6.5 6.5l.9 13.5h9.2l.9-13.5M10.3 10.5v5.5M13.7 10.5v5.5"/></svg></button><div class="seg"><button data-t="ratio">比率</button><button data-t="layout">分割</button><button data-t="frame">縁と角</button><button data-t="color">縁の色</button></div></nav>
 </div>
 
 <div id="done" role="dialog" aria-modal="true" aria-label="完成した画像" hidden><p id="how"></p><img id="out" alt="完成した画像"><button id="back">編集に戻る</button></div>
@@ -200,7 +221,7 @@ const COLORS = [
   { name:'ピンク',   hex:'#E9C3C6' },
   { name:'ブルー',   hex:'#9CB4C6' },
 ];
-const PANELS = ['photo', 'favorite', 'ratio', 'layout', 'frame', 'color']; // 下に出す中身。後ろの4つがタブ
+const PANELS = ['photo', 'favorite', 'ratio', 'layout', 'frame', 'color', 'tone']; // 下に出す中身
 const SLIDERS = ['pad', 'gap', 'round'];      // 縁と角のスライダー。id と状態の名前が同じ
 const MAX_PHOTOS = 4;
 const MAX_FAVORITES = 20;
@@ -219,6 +240,7 @@ const byId = (list, id) => list.find(x => x.id === id);
 
 // pad・gap・round は、全体の短い辺に対する割合（%）
 const state = { orient:'p', layout:'1', tab:'frame', ratio:'photo', pad:5, gap:2, round:0, color:'#FFFFFF', custom:'#7FB7A3', isCustom:false };
+const START = { layout:'1', tab:'frame', orient:'p' };  // はじめの画面
 const SAVED = ['pad', 'gap', 'color', 'custom', 'isCustom', 'ratio', 'round']; // 次に開いたときも残すもの
 const STORE_KEY = 'photo-frame-v1';
 
@@ -227,6 +249,8 @@ let photos = [];
 let selected = -1;          // 選んでいる枠。なければ -1
 let saving = false;
 let favoritesOpen = false;
+let toneOpen = false;       // 色の調整を開いているか
+let tone = { h:0, s:0, v:100 }; // 調整中の色。灰色にしても色合いを忘れないよう、色コードとは別に持つ
 let favorites = [];         // 中身は snapshot() の形。新しいものが先頭
 let view = { w:0, h:0 };    // プレビューの大きさ（CSSピクセル）
 const splits = {};          // 分割ごとの枠の割合 { c:[列], r:[行] }
@@ -243,7 +267,7 @@ function saveSettings() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(Object.fromEntries(SAVED.map(k => [k, state[k]])))); } catch {}
 }
 
-const panel = () => selected >= 0 ? 'photo' : favoritesOpen ? 'favorite' : state.tab; // いま下に出すもの
+const panel = () => selected >= 0 ? 'photo' : favoritesOpen ? 'favorite' : toneOpen ? 'tone' : state.tab; // いま下に出すもの
 const layout = () => byId(LAYOUTS, state.layout);
 const ratio = () => byId(RATIOS, state.ratio);
 const cellCount = () => layout().cols * layout().rows;
@@ -251,41 +275,52 @@ const hasPhotos = () => photos.some(Boolean);
 const split = () => splits[state.layout] ||= { c:Array(layout().cols).fill(1 / layout().cols), r:Array(layout().rows).fill(1 / layout().rows) };
 const isEven = ({ c, r }) => [c, r].every(list => list.every(v => Math.abs(v - 1/list.length) < .001));
 
+// 色コードと、色合い（0〜360）・鮮やかさ・明るさ（0〜100）の変換
+function toHex({ h, s, v }) {
+  const part = n => { const k = (n + h/60) % 6; return v/100 * (1 - s/100 * Math.max(0, Math.min(k, 4 - k, 1))); };
+  return '#' + [5, 3, 1].map(n => Math.round(part(n)*255).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+function toTone(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i+2), 16) / 255), max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  const h = !d ? 0 : max === r ? (g - b)/d : max === g ? (b - r)/d + 2 : (r - g)/d + 4;
+  return { h:(h*60 + 360) % 360, s:max ? d/max*100 : 0, v:max*100 };
+}
+
 /* ---------- 3 寸法の計算（画面には触らない） ---------- */
 function chosenAspect({ ratio, orient } = state) {
   const { long, short } = byId(RATIOS, ratio);
   return orient === 'p' ? short / long : long / short;
 }
 
-// 全体の幅÷高さ。「写真」を選んでいて、1枚で向きが合うときは、写真を切らずに縁をつける
-function aspect() {
+// 「写真」の比率で、1枚で、向きも合うとき。写真を切らずにそのまま縮めて縁をつける
+function keepsWholePhoto() {
   const p = photos[0];
-  const fits = state.ratio === 'photo' && cellCount() === 1 && p && (p.w > p.h) === (state.orient === 'l');
-  if (!fits) return chosenAspect();
-  const pad = state.pad / 100, a = p.w / p.h, inner = 1 - 2*pad;
-  return a <= 1 ? 1 / (inner/a + 2*pad) : inner*a + 2*pad;
+  return Boolean(state.ratio === 'photo' && cellCount() === 1 && p && (p.w > p.h) === (state.orient === 'l'));
 }
-// 全体が W×H のときの、縁・間・角の長さ
+// 全体の幅÷高さ。縁の太さでは変わらない
+const aspect = () => keepsWholePhoto() ? photos[0].w / photos[0].h : chosenAspect();
+
+// 全体が W×H のときの、縁（左右・上下）・間・角の長さ
 function lengths(W, H) {
-  const unit = Math.min(W, H) / 100;
-  return { pad:unit * state.pad, gap:unit * state.gap, round:unit * state.round };
+  const unit = Math.min(W, H) / 100, whole = keepsWholePhoto(); // 写真と同じ形のまま縮めるには、縁も縦横の長さに比例させる
+  return { padX:(whole ? W/100 : unit) * state.pad, padY:(whole ? H/100 : unit) * state.pad, gap:unit * state.gap, round:unit * state.round };
 }
 // 縁と間を除いた、写真に使える長さ
-const room = (length, n, { pad, gap }) => length - 2*pad - gap*(n - 1);
+const room = (length, n, pad, gap) => length - 2*pad - gap*(n - 1);
 
 // それぞれの枠の位置。にじまないよう整数にそろえる
 function cellRects(W, H) {
-  const len = lengths(W, H), { c, r } = split();
-  const edges = (length, parts) => {
-    const space = room(length, parts.length, len);
-    let at = len.pad;
+  const { padX, padY, gap } = lengths(W, H), { c, r } = split();
+  const edges = (length, parts, pad) => {
+    const space = room(length, parts.length, pad, gap);
+    let at = pad;
     return parts.map(part => {
       const start = Math.round(at), end = Math.round(at + space*part);
-      at += space*part + len.gap;
+      at += space*part + gap;
       return [start, end - start];
     });
   };
-  const columns = edges(W, c), rows = edges(H, r);
+  const columns = edges(W, c, padX), rows = edges(H, r, padY);
   return rows.flatMap(([y, h]) => columns.map(([x, w]) => ({ x, y, w, h })));
 }
 const viewRect = i => cellRects(view.w, view.h)[i];
@@ -378,10 +413,11 @@ function refresh() {
 function showHeader() {
   press('[data-o]', d => d.o === state.orient);
   all('[data-o]').forEach(b => { b.disabled = state.ratio === 'square'; });
+  $('clear').disabled = saving || (!hasPhotos() && state.layout === START.layout);
   $('save').disabled = saving || !photos.slice(0, cellCount()).some(Boolean);
 }
 function showTabs() {
-  press('[data-t]', d => d.t === panel());
+  press('[data-t]', d => d.t === (panel() === 'tone' ? 'color' : panel()));
   for (const name of PANELS) $('p-' + name).hidden = name !== panel();
   $('hint').textContent = cellCount() > 1 ? '別の写真をタップすると入れ替わります' : 'ピンチで拡大・縮小、ドラッグで移動できます';
 }
@@ -419,7 +455,22 @@ function showColors() {
   }
   const custom = document.querySelector('.custom');
   custom.classList.toggle('on', state.isCustom);
+  if (toneOpen) showTone();
   custom.firstElementChild.style.background = state.isCustom ? state.custom : RAINBOW;
+}
+function showTone() {
+  const { h, s, v } = tone, full = toHex({ h, s:100, v:100 });
+  const tracks = {
+    h:['linear-gradient(90deg,#F00,#FF0,#0F0,#0FF,#00F,#F0F,#F00)', full],
+    s:[`linear-gradient(90deg,${toHex({ h, s:0, v })},${toHex({ h, s:100, v })})`, state.color],
+    v:[`linear-gradient(90deg,#000,${toHex({ h, s, v:100 })})`, state.color],
+  };
+  for (const k in tracks) {
+    $('tone-' + k).value = tone[k];
+    $('tone-' + k).style.setProperty('--t', tracks[k][0]);
+    $('tone-' + k).style.setProperty('--dot', tracks[k][1]);
+  }
+  $('tone-now').style.background = state.color;
 }
 function showCells() {
   const box = $('cells'), n = cellCount();
@@ -445,9 +496,15 @@ function showZoom() {
 }
 
 let msgTimer;
-function say(text, ms = 3500) { // ms が 0 なら、次の案内まで出したまま
+function say(text, ms = 3500, action) { // ms が 0 なら、次の案内まで出したまま。action は { label, run }
   clearTimeout(msgTimer);
   $('msg').textContent = text;
+  if (action) {
+    const b = document.createElement('button');
+    b.textContent = action.label;
+    b.onclick = action.run;
+    $('msg').append(b);
+  }
   $('msg').hidden = !text;
   if (ms) msgTimer = setTimeout(() => { $('msg').hidden = true; }, ms);
 }
@@ -505,7 +562,7 @@ async function replaceAll(files) {
   const n = loaded.length, wide = loaded.filter(p => p.w > p.h).length;
   if (!ratio().orient) state.orient = wide*2 > n ? 'l' : 'p';
   if (cellCount() !== n) state.layout = n === 1 ? '1' : n === 4 ? 'g4' : (state.orient === 'l' ? 'v' : 'h') + n;
-  if (n > 1 && !favoritesOpen) state.tab = 'layout';
+  if (n > 1 && !favoritesOpen) { state.tab = 'layout'; toneOpen = false; }
   say(files.length > MAX_PHOTOS ? `使えるのは${MAX_PHOTOS}枚までです。最初の${MAX_PHOTOS}枚を読み込みました。` : n < wanted.length ? '開けない写真があったため、除いて読み込みました。' : 'ピンチで拡大・縮小、ドラッグで移動', 4000);
   refresh();
 }
@@ -676,7 +733,8 @@ function makeBar(axis, i) {
   b.onpointermove = e => {
     if (!start) return;
     e.stopPropagation();
-    const space = room(isX ? view.w : view.h, split()[axis].length, lengths(view.w, view.h));
+    const { padX, padY, gap } = lengths(view.w, view.h), n = split()[axis].length;
+    const space = isX ? room(view.w, n, padX, gap) : room(view.h, n, padY, gap);
     resizePair(axis, i, start.part + (at(e) - start.at) / space, true);
   };
   b.onpointerup = b.onpointercancel = () => { start = null; b.classList.remove('go'); };
@@ -744,7 +802,7 @@ function applyFavorite(f) {
   const { split:parts, layout:id, ...look } = f;
   if (layoutFits(f)) { look.layout = id; splits[id] = structuredClone(parts); }
   else say('写真の枚数が違うので、分割は今のままにしました');
-  if (f.isCustom) { look.custom = f.color; $('custom').value = f.color; }
+  if (f.isCustom) { look.custom = f.color; if (!isTouch) $('custom').value = f.color; }
   update(look);
 }
 function removeFavorite() {
@@ -757,7 +815,7 @@ function removeFavorite() {
 function miniature(f) {
   const a = chosenAspect(f), w = Math.min(60, 54*a), h = w / a, unit = Math.min(w, h) / 100;
   const i = document.createElement('i');
-  Object.assign(i.style, { width:w+'px', height:h+'px', padding:unit*f.pad+'px', gap:(f.gap ? Math.max(1.5, unit*f.gap) : 0)+'px', background:f.color, gridTemplate:gridTemplate(f.split) });
+  Object.assign(i.style, { width:w+'px', height:h+'px', padding:f.ratio === 'photo' && f.layout === '1' ? `${h*f.pad/100}px ${w*f.pad/100}px` : unit*f.pad+'px', gap:(f.gap ? Math.max(1.5, unit*f.gap) : 0)+'px', background:f.color, gridTemplate:gridTemplate(f.split) });
   for (let n = f.split.c.length * f.split.r.length; n > 0; n--) { const b = document.createElement('b'); b.style.borderRadius = unit*f.round + 'px'; i.append(b); }
   return i;
 }
@@ -795,6 +853,28 @@ function makeAddCard() {
 }
 
 /* ---------- 10 ボタン ---------- */
+// はじめからにする。写真・分割・位置を消し、縁や色などの好みは残す。確認を出さない代わりに、少しの間は元に戻せる
+const UNDO_MS = 6000;
+let undoTimer;
+function clearAll() {
+  const before = { photos, splits:structuredClone(splits), layout:state.layout, tab:state.tab, orient:state.orient };
+  photos = [];
+  selected = -1;
+  favoritesOpen = toneOpen = false;
+  for (const id in splits) delete splits[id];
+  update({ ...START, orient:ratio().orient || START.orient });
+  undoTimer = setTimeout(() => before.photos.forEach(release), UNDO_MS + 500);
+  say('はじめの画面に戻しました', UNDO_MS, { label:'元に戻す', run:() => {
+    clearTimeout(undoTimer);
+    photos = before.photos;
+    Object.assign(splits, before.splits);
+    say('');
+    update({ layout:before.layout, tab:before.tab, orient:before.orient });
+  } });
+}
+
+// 指で使う端末の標準の色選択は、画面を覆って仕上がりが見えない。代わりに自前のスライダーを出す
+const isTouch = matchMedia('(pointer:coarse)').matches;
 function buildButtons() {
   $('ratios').innerHTML = RATIOS.map(r => {
     const k = 22 / r.long, [w, h] = r.orient === 'l' ? [r.long*k, r.short*k] : [r.short*k, r.long*k];
@@ -802,8 +882,9 @@ function buildButtons() {
   }).join('');
   $('layouts').innerHTML = LAYOUTS.map(l => `<button class="layout" data-l="${l.id}"><i style="grid-template:repeat(${l.rows},minmax(0,1fr))/repeat(${l.cols},minmax(0,1fr))">${'<b></b>'.repeat(l.cols*l.rows)}</i>${l.name}</button>`).join('');
   $('colors').innerHTML = COLORS.map(c => `<button class="color" data-c="${c.hex}"><span style="background:${c.hex}"></span><span>${c.name}</span></button>`).join('')
-    + '<label class="color custom"><span></span><span>カスタム</span><input type="color" id="custom" aria-label="好きな色を選ぶ"></label>';
-  $('custom').value = state.custom;
+    + (isTouch ? '<button class="color custom" id="custom"><span></span><span>カスタム</span></button>'
+      : '<label class="color custom"><span></span><span>カスタム</span><input type="color" id="custom" aria-label="好きな色を選ぶ"></label>');
+  if (!isTouch) $('custom').value = state.custom;
 }
 // 状態を変えて、残すものは残し、画面に出す
 function update(changes) { Object.assign(state, changes); saveSettings(); refresh(); }
@@ -811,13 +892,18 @@ const onClick = (selector, action) => all(selector).forEach(b => { b.onclick = (
 
 function connectButtons() {
   onClick('[data-o]', d => update({ orient:d.o }));
-  onClick('[data-t]', d => { selected = -1; favoritesOpen = false; update({ tab:d.t }); });
+  onClick('[data-t]', d => { selected = -1; favoritesOpen = toneOpen = false; update({ tab:d.t }); });
   onClick('.ratio', d => update({ ratio:d.r, orient:byId(RATIOS, d.r).orient || state.orient }));
   onClick('.layout', d => update({ layout:d.l }));
   onClick('.color[data-c]', d => update({ color:d.c, isCustom:false }));
-  $('custom').onclick = $('custom').oninput = () => update({ color:$('custom').value, custom:$('custom').value, isCustom:true });
+  const useCustom = color => update({ color, custom:color, isCustom:true });
+  if (isTouch) $('custom').onclick = () => { tone = toTone(state.custom); toneOpen = true; useCustom(state.custom); };
+  else $('custom').onclick = $('custom').oninput = () => useCustom($('custom').value);
+  for (const k of ['h', 's', 'v']) $('tone-' + k).oninput = e => { tone[k] = Number(e.target.value); useCustom(toHex(tone)); };
+  $('tone-done').onclick = () => { toneOpen = false; refresh(); };
   for (const k of SLIDERS) $(k).oninput = e => update({ [k]:Number(e.target.value) });
 
+  $('clear').onclick = clearAll;
   $('heart').onclick = () => { favoritesOpen = panel() !== 'favorite'; selected = -1; refresh(); };
   $('fav-del').onclick = removeFavorite;
   $('even').onclick = () => { delete splits[state.layout]; refresh(); };
