@@ -19,5 +19,6 @@ iPhoneの写真を1〜4枚選び、コラージュや縁つけをして保存す
 
 - お気に入りと設定は端末の `localStorage`（`photo-frame-v1`、`photo-frame-favorites-v1`）に残ります。形を変えるときは、前の形も読めるようにしてください。
 - iPhoneでは、隠したファイル選択欄をコードから `click()` すると写真が届かないことがあります。選択欄は直接押す形のままにしてください。
+- iOS 26以降のホーム画面アプリは、上端に固定した無地の帯（`#top-edge`）がないと上の段がぼやけます。消さないでください。
 
 フォントは [LINE Seed JP](https://fonts.google.com/specimen/LINE+Seed+JP)（SIL Open Font License 1.1）を Google Fonts から読み込んでいます。
