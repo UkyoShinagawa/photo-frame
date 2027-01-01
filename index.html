@@ -104,7 +104,7 @@ header .seg{width:106px}
 #fav-add:disabled{opacity:.5;cursor:default}
 
 /* ---- パネル：分割 ---- */
-.layout{width:44px;height:80px;color:#A9B0B8;font-size:12px;white-space:nowrap}
+.layout{flex:1;height:80px;color:#A9B0B8;font-size:12px;white-space:nowrap}
 .layout i{display:grid;gap:2px;margin:0 auto 6px;transition:width .15s,height .15s}
 .layout b{background:currentColor;border-radius:2px}
 .layout[aria-pressed=true]{color:var(--hit)}
@@ -206,6 +206,7 @@ const LAYOUTS = [
   { id:'v3', name:'上下3', cols:1, rows:3 },
   { id:'v4', name:'上下4', cols:1, rows:4 },
   { id:'g4', name:'2×2',   cols:2, rows:2 },
+  { id:'g9', name:'3×3',   cols:3, rows:3 },
 ];
 // orient は選んだときに切り替える向き（p 縦長 / l 横長）。なければ今の向きのまま。note があれば比の代わりに出す
 const RATIOS = [
@@ -226,7 +227,7 @@ const COLORS = [
 ];
 const PANELS = ['photo', 'favorite', 'ratio', 'layout', 'frame', 'color', 'tone']; // 下に出す中身
 const SLIDERS = ['pad', 'gap', 'round'];      // 縁と角のスライダー。id と状態の名前が同じ
-const MAX_PHOTOS = 4;
+const MAX_PHOTOS = 9;
 const MAX_FAVORITES = 20;
 const MAX_PIXELS = 4096 * 4096;               // iPhoneのSafariで安全に扱えるキャンバスの上限
 const MAX_ZOOM = 6;
@@ -428,7 +429,7 @@ function showRatios() {
 }
 function showLayouts() {
   press('.layout', d => d.l === state.layout);
-  const h = Math.min(44, 38/chosenAspect());
+  const h = Math.min(44, 33/chosenAspect());
   all('.layout i').forEach(i => Object.assign(i.style, { width:h*chosenAspect()+'px', height:h+'px', marginTop:44-h+'px' }));
   showSplit();
 }
@@ -482,7 +483,6 @@ function showCells() {
       cell = made;
     }
     if (full) { cell.classList.toggle('sel', i === selected); cell.setAttribute('aria-label', `${i + 1}枚目の写真`); }
-    else cell.querySelector('input').multiple = !hasPhotos();
   }
 }
 // 倍率は掛け算で効くので、スライダーは対数で対応させる
@@ -547,6 +547,9 @@ async function readPhoto(file) { // 開けないときは null
 const release = p => { if (p?.url.startsWith('blob:')) URL.revokeObjectURL(p.url); };
 const cannotOpen = () => say(`この写真は開けませんでした。別の写真を選んでください。（${readError}）`, 0);
 
+// 枚数に合う枠の数。5〜8枚は3×3にして、残りは空けておく
+const cellsFor = n => n > 4 ? 9 : n;
+
 // 全部を入れ替えて、枚数と向きに合う分割にする
 async function replaceAll(files) {
   if (!files.length) return;
@@ -559,9 +562,24 @@ async function replaceAll(files) {
   selected = -1;
   const n = loaded.length, wide = loaded.filter(p => p.w > p.h).length;
   if (!ratio().orient) state.orient = wide*2 > n ? 'l' : 'p';
-  if (cellCount() !== n) state.layout = n === 1 ? '1' : n === 4 ? 'g4' : (state.orient === 'l' ? 'v' : 'h') + n;
+  if (cellCount() !== cellsFor(n)) state.layout = n === 1 ? '1' : n === 4 ? 'g4' : n > 4 ? 'g9' : (state.orient === 'l' ? 'v' : 'h') + n;
   if (n > 1 && !favoritesOpen) { state.tab = 'layout'; toneOpen = false; }
-  say(files.length > MAX_PHOTOS ? `使えるのは${MAX_PHOTOS}枚までです。最初の${MAX_PHOTOS}枚を読み込みました。` : n < wanted.length ? '開けない写真があったため、除いて読み込みました。' : 'ピンチで拡大・縮小、ドラッグで移動', 4000);
+  say(files.length > MAX_PHOTOS ? `使えるのは${MAX_PHOTOS}枚までです。最初の${MAX_PHOTOS}枚を読み込みました。` : n < wanted.length ? '開けない写真があったため、除いて読み込みました。' : cellCount() > n ? `あと${cellCount() - n}枚入ります。空いている枠を押してください。` : 'ピンチで拡大・縮小、ドラッグで移動', 4000);
+  refresh();
+}
+// 押した枠から順に、空いている枠へ入れる
+async function fillEmpty(files, first) {
+  const empty = Array.from({ length:cellCount() }, (_, i) => i).filter(i => !photos[i]);
+  const order = [first, ...empty.filter(i => i > first), ...empty.filter(i => i < first)];
+  let failed = 0;
+  say('写真を読み込んでいます', 0);
+  for (const [n, file] of files.slice(0, order.length).entries()) {
+    const p = await readPhoto(file);
+    if (p) photos[order[n]] = p; else failed++;
+  }
+  selected = -1;
+  if (failed) cannotOpen();
+  else say(files.length > order.length ? '空いている枠の分だけ入れました。' : '');
   refresh();
 }
 async function replaceOne(file, cell) {
@@ -652,13 +670,13 @@ function makeCell(i) { // 写真のある枠
   };
   return b;
 }
-function makeEmptyCell(i) { // 空の枠。1枚もないときは、まとめて選べる
+function makeEmptyCell(i) { // 空の枠。まとめて選べる
   const label = document.createElement('label'), input = document.createElement('input');
   label.className = 'cell file';
   label.innerHTML = PLUS;
-  Object.assign(input, { type:'file', accept:'image/*' });
+  Object.assign(input, { type:'file', accept:'image/*', multiple:true });
   input.setAttribute('aria-label', `${i + 1}枚目の写真を追加`);
-  connectPicker(input, files => hasPhotos() ? replaceOne(files[0], i) : replaceAll(files));
+  connectPicker(input, files => hasPhotos() ? fillEmpty(files, i) : replaceAll(files));
   // iPhoneのメニューは選択欄の大きさから変形して出る。枠いっぱいだと大きな四角が一瞬見えるので、小さくして指の下へ動かす
   label.addEventListener('pointerdown', e => {
     const box = label.getBoundingClientRect();
@@ -787,7 +805,7 @@ function storeFavorites() { // 残せなかったら false
 }
 
 // 写真の枚数と合わない分割は使わず、今の分割のままにする
-const layoutFits = f => { const l = byId(LAYOUTS, f.layout), n = photos.filter(Boolean).length; return !n || l.cols*l.rows === n; };
+const layoutFits = f => { const l = byId(LAYOUTS, f.layout), n = photos.filter(Boolean).length; return !n || l.cols*l.rows === cellsFor(n); };
 const sameLook = (f, now, keys) => keys.every(k => JSON.stringify(f[k]) === JSON.stringify(now[k]));
 function exactFavorite() { const now = snapshot(); return favorites.find(f => sameLook(f, now, [...FAVORITE_KEYS, 'split'])); }
 function currentFavorite() {
